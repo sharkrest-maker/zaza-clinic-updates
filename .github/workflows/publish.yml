@@ -1,0 +1,28 @@
+# Joins the pieces of Setup that tools/release.py put in the draft, checks them, and publishes the release.
+# Only someone who can write to this repository can start it. No outside actions are used.
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,3}$ ]]
+          gh release download "$TAG"
+          cat Setup.part.* > ZAZA_Clinic_Setup.exe
+          test "$(sha256sum ZAZA_Clinic_Setup.exe | cut -d' ' -f1)" = "$(jq -r .sha256 update.json)"
+          gh release upload "$TAG" ZAZA_Clinic_Setup.exe --clobber
+          for p in Setup.part.*; do gh release delete-asset "$TAG" "$p" --yes; done
+          gh release edit "$TAG" --draft=false --latest
